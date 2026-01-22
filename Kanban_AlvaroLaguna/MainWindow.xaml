@@ -22,6 +22,18 @@
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <!-- Botón Informe (Nuevo) -->
+                <Button Content="📊 Informe" Click="BtnInforme_Click" 
+                        Width="100" Height="35" Margin="0,0,10,0" Background="White" Foreground="#2D3436"
+                        FontWeight="Bold" BorderBrush="#B2BEC3" BorderThickness="1" Cursor="Hand">
+                    <Button.Resources>
+                        <Style TargetType="Border">
+                            <Setter Property="CornerRadius" Value="8"/>
+                        </Style>
+                    </Button.Resources>
+                </Button>
+
+                <!-- Botón Nueva Tarea -->
                 <Button Content="+ Nueva Tarea" Click="BtnNuevaTarea_Click" 
                         Width="140" Height="35" Background="#6C5CE7" Foreground="White" 
                         FontWeight="Bold" BorderThickness="0" Cursor="Hand">
@@ -37,7 +49,6 @@
             </StackPanel>
         </Grid>
 
-        <!-- Aquí es donde solía fallar el namespace si estaba mal puesto -->
         <local:TaskBoard x:Name="MiTableroKanban" Grid.Row="1"/>
     </Grid>
 </Window>

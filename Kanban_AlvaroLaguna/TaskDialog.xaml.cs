@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace Kanban_AlvaroLaguna
 {
@@ -7,36 +8,37 @@ namespace Kanban_AlvaroLaguna
     {
         public string TituloResult { get; private set; }
         public string DescripcionResult { get; private set; }
+        public string ResponsableResult { get; private set; }
+        public string PrioridadResult { get; private set; }
         public int ColumnaSeleccionadaIndex { get; private set; }
 
-        // Constructor
-        public TaskDialog(string titulo, string descripcion, int indexColumnaActual, List<string> nombresColumnas)
+        public TaskDialog(string titulo, string descripcion, string responsable, string prioridad, int indexColumnaActual, List<string> nombresColumnas)
         {
             InitializeComponent();
 
-            // Rellenar datos
             txtTitulo.Text = titulo;
             txtDescripcion.Text = descripcion;
+            txtResponsable.Text = string.IsNullOrEmpty(responsable) ? "Sin asignar" : responsable;
 
-            // Configurar el combo
+            // Configurar Combos
             cmbEstado.ItemsSource = nombresColumnas;
-
-            // Seleccionar el índice actual (si es válido)
             if (indexColumnaActual >= 0 && indexColumnaActual < nombresColumnas.Count)
-            {
                 cmbEstado.SelectedIndex = indexColumnaActual;
-            }
             else
-            {
-                cmbEstado.SelectedIndex = 0; // Por defecto el primero
-            }
+                cmbEstado.SelectedIndex = 0;
 
-            // Cambiar título de la ventana si es edición
-            if (!string.IsNullOrEmpty(titulo))
+            // Configurar Prioridad
+            foreach (ComboBoxItem item in cmbPrioridad.Items)
             {
-                txtHeaderTitle.Text = "Editar Tarea";
+                if (item.Content.ToString() == prioridad)
+                {
+                    cmbPrioridad.SelectedItem = item;
+                    break;
+                }
             }
+            if (cmbPrioridad.SelectedIndex == -1) cmbPrioridad.SelectedIndex = 1; // Media por defecto
 
+            if (!string.IsNullOrEmpty(titulo)) txtHeaderTitle.Text = "Editar Tarea";
             txtTitulo.Focus();
         }
 
@@ -50,6 +52,8 @@ namespace Kanban_AlvaroLaguna
 
             TituloResult = txtTitulo.Text;
             DescripcionResult = txtDescripcion.Text;
+            ResponsableResult = txtResponsable.Text;
+            PrioridadResult = (cmbPrioridad.SelectedItem as ComboBoxItem)?.Content.ToString() ?? "Media";
             ColumnaSeleccionadaIndex = cmbEstado.SelectedIndex;
 
             DialogResult = true;

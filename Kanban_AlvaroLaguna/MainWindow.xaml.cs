@@ -9,11 +9,17 @@ namespace Kanban_AlvaroLaguna
     {
         private const string DATA_FILE = "kanban_data.json";
 
+        // Mantenemos una referencia a la ventana de informe para actualizarla
+        private FrmInformeKanban _ventanaInforme;
+
         public MainWindow()
         {
             InitializeComponent();
             this.Loaded += MainWindow_Loaded;
             this.Closing += MainWindow_Closing;
+
+            // SUSCRIPCIÓN AL EVENTO: Cuando cambie algo en el tablero, ejecutamos Tablero_DatosCambiados
+            MiTableroKanban.DatosCambiados += Tablero_DatosCambiados;
         }
 
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -24,24 +30,66 @@ namespace Kanban_AlvaroLaguna
         private void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             GuardarDatos();
+            // Cerrar el informe si está abierto para que no se quede colgado
+            if (_ventanaInforme != null) _ventanaInforme.Close();
+        }
+
+        // --- MANEJADOR DEL EVENTO DE CAMBIO ---
+        private void Tablero_DatosCambiados(object sender, EventArgs e)
+        {
+            // Si el informe está abierto y visible, le mandamos los datos frescos
+            if (_ventanaInforme != null && _ventanaInforme.IsVisible)
+            {
+                _ventanaInforme.RefrescarDatos(MiTableroKanban.ObtenerTodasLasTareas());
+            }
         }
 
         private void BtnNuevaTarea_Click(object sender, RoutedEventArgs e)
         {
-            // Obtener los nombres actuales de las columnas del tablero para el combo
             var columnas = MiTableroKanban.GetNombresColumnas();
-
-            // Abrir diálogo (Pasamos -1 o 0 como índice inicial, y la lista de nombres)
-            var dialog = new TaskDialog("", "", 0, columnas);
+            var dialog = new TaskDialog("", "", "", "Media", 0, columnas);
 
             if (dialog.ShowDialog() == true)
             {
-                // Ahora pasamos también el índice seleccionado
-                MiTableroKanban.AgregarTarea(
-                    dialog.TituloResult,
-                    dialog.DescripcionResult,
-                    dialog.ColumnaSeleccionadaIndex
-                );
+                var nuevaTarea = new TaskModel
+                {
+                    Titulo = dialog.TituloResult,
+                    Descripcion = dialog.DescripcionResult,
+                    Responsable = dialog.ResponsableResult,
+                    Prioridad = dialog.PrioridadResult
+                };
+
+                MiTableroKanban.AgregarTarea(nuevaTarea, dialog.ColumnaSeleccionadaIndex);
+            }
+        }
+
+        // --- Botón para el Informe (Modificado a No-Modal) ---
+        private void BtnInforme_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                // Si ya existe y está cargada, la traemos al frente
+                if (_ventanaInforme != null && _ventanaInforme.IsLoaded)
+                {
+                    _ventanaInforme.Focus();
+                    // Forzar actualización por si acaso
+                    _ventanaInforme.RefrescarDatos(MiTableroKanban.ObtenerTodasLasTareas());
+                }
+                else
+                {
+                    // Si no, creamos una nueva
+                    var tareas = MiTableroKanban.ObtenerTodasLasTareas();
+                    _ventanaInforme = new FrmInformeKanban(tareas);
+                    _ventanaInforme.Owner = this;
+
+                    // IMPORTANTE: Usamos .Show() en lugar de .ShowDialog() 
+                    // para permitir interacción con el tablero (Drag & Drop) mientras se ve el gráfico
+                    _ventanaInforme.Show();
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error al generar el informe: " + ex.Message);
             }
         }
 
@@ -71,7 +119,7 @@ namespace Kanban_AlvaroLaguna
                 }
                 else
                 {
-                    MiTableroKanban.AgregarTarea("Bienvenido", "Esta es tu primera tarea.", 0);
+                    MiTableroKanban.AgregarTareaSimple("Tarea de Ejemplo", "Arrastra y edita.");
                 }
             }
             catch (Exception ex)

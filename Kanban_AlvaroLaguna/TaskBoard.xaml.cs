@@ -8,59 +8,59 @@ namespace Kanban_AlvaroLaguna
 {
     public partial class TaskBoard : UserControl
     {
-        private DragAdorner _adorner;
+        // Evento que notifica a la ventana principal cualquier cambio (para actualizar gráfico)
+        public event EventHandler DatosCambiados;
 
         public TaskBoard()
         {
             InitializeComponent();
         }
 
-        // --- Método público para obtener los nombres actuales de las cabeceras ---
+        // --- MÉTODOS PÚBLICOS DE DATOS ---
+
+        public List<TaskModel> ObtenerTodasLasTareas()
+        {
+            List<TaskModel> lista = new List<TaskModel>();
+            foreach (TaskItem item in ColumnaPendiente.Children) lista.Add(item.Modelo);
+            foreach (TaskItem item in ColumnaProceso.Children) lista.Add(item.Modelo);
+            foreach (TaskItem item in ColumnaCompletado.Children) lista.Add(item.Modelo);
+            return lista;
+        }
+
         public List<string> GetNombresColumnas()
         {
-            return new List<string>
-            {
-                Header1.Text, // 0
-                Header2.Text, // 1
-                Header3.Text  // 2
-            };
+            return new List<string> { Header1.Text, Header2.Text, Header3.Text };
         }
 
-        // --- Agregar tarea en columna específica ---
-        public void AgregarTarea(string titulo, string descripcion, int columnaIndex = 0)
+        // Nuevo: Método para compartir la paleta de colores con el informe
+        public Brush GetColorColumna(int index)
         {
-            var nuevaData = new TaskModel { Titulo = titulo, Descripcion = descripcion, Estado = GetHeaderName(columnaIndex) };
+            if (index == 1) return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FDCB6E")); // Naranja Pastel
+            if (index == 2) return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00B894")); // Verde Menta
+            return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF7675")); // Rojo Suave
+        }
 
+        // --- GESTIÓN DE TAREAS ---
+
+        public void AgregarTarea(TaskModel modelo, int columnaIndex)
+        {
+            modelo.Estado = GetHeaderName(columnaIndex);
             StackPanel destino = ObtenerStackPanelPorIndice(columnaIndex);
-            CrearTarjetaVisual(nuevaData, destino);
+            CrearTarjetaVisual(modelo, destino);
+            DatosCambiados?.Invoke(this, EventArgs.Empty);
         }
 
-        // Helper para obtener el Panel según el índice (0, 1, 2)
-        private StackPanel ObtenerStackPanelPorIndice(int index)
+        public void AgregarTareaSimple(string titulo, string descripcion, int columnaIndex = 0)
         {
-            if (index == 1) return ColumnaProceso;
-            if (index == 2) return ColumnaCompletado;
-            return ColumnaPendiente;
-        }
-
-        // Helper para saber el índice de un Panel
-        private int ObtenerIndicePorStackPanel(Panel panel)
-        {
-            if (panel == ColumnaProceso) return 1;
-            if (panel == ColumnaCompletado) return 2;
-            return 0;
-        }
-
-        public void CargarDesdeLista(List<TaskDataJson> lista)
-        {
-            ColumnaPendiente.Children.Clear();
-            ColumnaProceso.Children.Clear();
-            ColumnaCompletado.Children.Clear();
-
-            foreach (var item in lista)
+            var modelo = new TaskModel
             {
-                AgregarTarea(item.Titulo, item.Descripcion, item.ColumnaIndex);
-            }
+                Titulo = titulo,
+                Descripcion = descripcion,
+                Estado = GetHeaderName(columnaIndex),
+                Prioridad = "Media",
+                Responsable = "Tu"
+            };
+            AgregarTarea(modelo, columnaIndex);
         }
 
         private void CrearTarjetaVisual(TaskModel data, StackPanel columnaDestino)
@@ -69,72 +69,52 @@ namespace Kanban_AlvaroLaguna
 
             tarjeta.SolicitarEliminacion += (s, e) => {
                 ((Panel)tarjeta.Parent).Children.Remove(tarjeta);
+                DatosCambiados?.Invoke(this, EventArgs.Empty);
             };
 
-            // --- LÓGICA DE EDICIÓN MEJORADA ---
             tarjeta.SolicitarEdicion += (s, e) => {
-                // 1. Averiguar dónde está ahora
                 StackPanel panelActual = (StackPanel)tarjeta.Parent;
                 int indiceActual = ObtenerIndicePorStackPanel(panelActual);
 
-                // 2. Abrir diálogo pasando lista de columnas y posición actual
                 var dialog = new TaskDialog(
                     tarjeta.Modelo.Titulo,
                     tarjeta.Modelo.Descripcion,
+                    tarjeta.Modelo.Responsable,
+                    tarjeta.Modelo.Prioridad,
                     indiceActual,
-                    GetNombresColumnas() // Pasamos los nombres reales
+                    GetNombresColumnas()
                 );
 
                 if (dialog.ShowDialog() == true)
                 {
-                    // 3. Actualizar datos
+                    tarjeta.Modelo.Titulo = dialog.TituloResult;
+                    tarjeta.Modelo.Descripcion = dialog.DescripcionResult;
+                    tarjeta.Modelo.Responsable = dialog.ResponsableResult;
+                    tarjeta.Modelo.Prioridad = dialog.PrioridadResult;
+
                     tarjeta.ActualizarDatos(dialog.TituloResult, dialog.DescripcionResult);
 
-                    // 4. Si cambió de columna en el combo, MOVER la tarea
                     if (dialog.ColumnaSeleccionadaIndex != indiceActual)
                     {
-                        // Quitar de columna vieja
                         panelActual.Children.Remove(tarjeta);
-
-                        // Poner en columna nueva
                         StackPanel nuevoPanel = ObtenerStackPanelPorIndice(dialog.ColumnaSeleccionadaIndex);
                         nuevoPanel.Children.Add(tarjeta);
-
-                        // Actualizar modelo y notificar si es completado
                         tarjeta.Modelo.Estado = GetHeaderName(dialog.ColumnaSeleccionadaIndex);
 
-                        if (dialog.ColumnaSeleccionadaIndex == 2) // Si se movió a completado
-                        {
-                            MostrarNotificacion(tarjeta.Modelo.Titulo);
-                        }
+                        if (dialog.ColumnaSeleccionadaIndex == 2) MostrarNotificacion(tarjeta.Modelo.Titulo);
                     }
+                    DatosCambiados?.Invoke(this, EventArgs.Empty);
                 }
             };
 
             columnaDestino.Children.Add(tarjeta);
         }
 
-        private string GetHeaderName(int index)
-        {
-            if (index == 1) return Header2.Text;
-            if (index == 2) return Header3.Text;
-            return Header1.Text;
-        }
+        // --- LÓGICA DE DRAG & DROP ---
 
-        // --- Drag & Drop ---
         private void Columna_DragEnter(object sender, DragEventArgs e)
         {
-            if (e.Data.GetDataPresent("MiTarea"))
-            {
-                e.Effects = DragDropEffects.Move;
-                if (_adorner != null) _adorner.UpdatePosition(e.GetPosition(this));
-            }
-        }
-
-        protected override void OnPreviewDragOver(DragEventArgs e)
-        {
-            if (_adorner != null) _adorner.UpdatePosition(e.GetPosition(this));
-            base.OnPreviewDragOver(e);
+            if (e.Data.GetDataPresent("MiTarea")) e.Effects = DragDropEffects.Move;
         }
 
         private void Columna_Drop(object sender, DragEventArgs e)
@@ -150,24 +130,53 @@ namespace Kanban_AlvaroLaguna
                     columnaAntigua.Children.Remove(tarjeta);
                     nuevaColumna.Children.Add(tarjeta);
 
-                    if (nuevaColumna.Tag.ToString() == "Columna 2")
-                    {
-                        MostrarNotificacion(tarjeta.Modelo.Titulo);
-                    }
+                    int nuevoIndice = 0;
+                    if (nuevaColumna.Tag.ToString() == "Columna 1") nuevoIndice = 1;
+                    if (nuevaColumna.Tag.ToString() == "Columna 2") nuevoIndice = 2;
+
+                    tarjeta.Modelo.Estado = GetHeaderName(nuevoIndice);
+
+                    if (nuevoIndice == 2) MostrarNotificacion(tarjeta.Modelo.Titulo);
+
+                    DatosCambiados?.Invoke(this, EventArgs.Empty);
                 }
             }
         }
 
+        // --- HELPERS Y UI ---
+
         private void MostrarNotificacion(string nombreTarea)
         {
-            txtNotificacion.Text = $"¡Enhorabuena por completar: {nombreTarea}!";
+            txtNotificacion.Text = $"¡Enhorabuena: {nombreTarea}!";
             NotificacionOverlay.Tag = "Hide";
             System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeAsync(() => {
                 NotificacionOverlay.Tag = "Show";
             }, System.Windows.Threading.DispatcherPriority.Background);
         }
 
-        // --- Persistencia ---
+        private StackPanel ObtenerStackPanelPorIndice(int index)
+        {
+            if (index == 1) return ColumnaProceso;
+            if (index == 2) return ColumnaCompletado;
+            return ColumnaPendiente;
+        }
+
+        private int ObtenerIndicePorStackPanel(Panel panel)
+        {
+            if (panel == ColumnaProceso) return 1;
+            if (panel == ColumnaCompletado) return 2;
+            return 0;
+        }
+
+        private string GetHeaderName(int index)
+        {
+            if (index == 1) return Header2.Text;
+            if (index == 2) return Header3.Text;
+            return Header1.Text;
+        }
+
+        // --- PERSISTENCIA ---
+
         public BoardDataJson ObtenerDatosParaGuardar()
         {
             var datos = new BoardDataJson();
@@ -183,6 +192,8 @@ namespace Kanban_AlvaroLaguna
                     {
                         Titulo = item.Modelo.Titulo,
                         Descripcion = item.Modelo.Descripcion,
+                        Prioridad = item.Modelo.Prioridad,
+                        Responsable = item.Modelo.Responsable,
                         ColumnaIndex = index
                     });
                 }
@@ -203,6 +214,27 @@ namespace Kanban_AlvaroLaguna
             Header3.Text = datos.Header3 ?? "COMPLETADO";
             CargarDesdeLista(datos.Tareas);
         }
+
+        public void CargarDesdeLista(List<TaskDataJson> lista)
+        {
+            ColumnaPendiente.Children.Clear();
+            ColumnaProceso.Children.Clear();
+            ColumnaCompletado.Children.Clear();
+
+            foreach (var item in lista)
+            {
+                var modelo = new TaskModel
+                {
+                    Titulo = item.Titulo,
+                    Descripcion = item.Descripcion,
+                    Prioridad = item.Prioridad ?? "Media",
+                    Responsable = item.Responsable ?? "Sin asignar",
+                    Estado = GetHeaderName(item.ColumnaIndex)
+                };
+                StackPanel destino = ObtenerStackPanelPorIndice(item.ColumnaIndex);
+                CrearTarjetaVisual(modelo, destino);
+            }
+        }
     }
 
     public class BoardDataJson
@@ -217,6 +249,8 @@ namespace Kanban_AlvaroLaguna
     {
         public string Titulo { get; set; }
         public string Descripcion { get; set; }
+        public string Prioridad { get; set; }
+        public string Responsable { get; set; }
         public int ColumnaIndex { get; set; }
     }
 }
